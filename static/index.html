@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智能网课系统</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235e6ad2'/%3E%3Cstop offset='1' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 10.5' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/style.css?v=1.08" />
+  <link rel="stylesheet" href="/static/workspace.css?v=1.081" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧导航 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5e6ad2"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#brandGrad)"/><path d="M8 14.6l3.4 3.4L20 9.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="brand-copy">
+          <h1>智能网课系统</h1>
+          <span class="brand-meta" id="appVersionTag">v1.08</span>
+        </div>
+        <span class="brand-dot" id="wsDot" title="实时连接状态"></span>
+      </div>
+
+      <nav class="nav" aria-label="主导航">
+        <button class="tab active" data-tab="course">
+          <svg class="nav-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6.4 6.9 9.2 8.4 6.4 9.9z" fill="currentColor"/><path d="M5.5 13.6h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          刷课
+        </button>
+        <button class="tab" data-tab="quiz">
+          <svg class="nav-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.8h10v10.4H3z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M5.4 6h5.2M5.4 8.6h5.2M5.4 11.2h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          刷题
+        </button>
+        <button class="tab" data-tab="runs">
+          <svg class="nav-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6 5.6 7.4l2.6 2.2 3-4.6 2.4 2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.4 13.8h11.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity=".55"/></svg>
+          运行复盘
+        </button>
+        <button class="tab" data-tab="settings">
+          <svg class="nav-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8 2.2v2M8 11.8v2M2.2 8h2M11.8 8h2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          题库与设置
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="side-label">运行状态</div>
+        <span class="pill pill-idle" id="engineStatePill">空闲</span>
+        <span class="pill pill-muted" id="browserPill">Edge 未打开</span>
+      </div>
+    </aside>
+
+    <div class="stage">
+      <!-- 人工介入提示条 -->
+      <section class="human-banner hidden" id="humanBanner">
+        <div class="human-text">
+          <strong id="humanTitle">需要人工处理</strong>
+          <p id="humanReason"></p>
+        </div>
+        <div class="human-actions">
+          <button class="btn btn-warn" id="btnHumanResume">我已处理，继续</button>
+          <button class="btn btn-ghost" id="btnHumanStop">停止任务</button>
+        </div>
+      </section>
+
+      <!-- 顶部命令栏 -->
+      <header class="commandbar">
+        <div class="cmd-info">
+          <span class="cmd-label">当前锁定</span>
+          <span class="cmd-value" id="activePageInfo">尚未打开 Edge。点「打开 Edge」，登录后进入课程页或答题页即可。</span>
+          <span class="cmd-tag" id="directNetTag">直连无代理</span>
+        </div>
+        <div class="cmd-actions">
+          <button class="btn btn-primary btn-sm" id="btnOpenBrowser">打开 Edge</button>
+          <button class="btn btn-sm" id="btnDetectBrowser" title="识别当前活跃的智慧树标签页">识别页面</button>
+          <button class="btn btn-sm" id="btnPageDiagnostics" title="只读探测已打开的智慧树页面结构">页面诊断</button>
+          <button class="btn btn-ghost btn-sm" id="btnCloseBrowser">关闭</button>
+        </div>
+      </header>
+
+      <!-- 主内容区 -->
+      <main class="main-content">
+      <!-- 页面诊断结果（只读） -->
+      <section class="card diag-card hidden" id="diagPanel" aria-live="polite">
+        <div class="card-head">
+          <div class="diag-title-wrap">
+            <h2>页面诊断</h2>
+            <span class="pill pill-warn">只读 · 候选页面仍需实测</span>
+          </div>
+          <div class="inline-actions">
+            <button class="btn btn-sm" id="btnExportDiagnostics" disabled title="导出本次探测的原始脱敏 JSON（仅本地下载，无自动上传）">导出脱敏 JSON</button>
+            <button class="btn btn-ghost btn-xs" id="btnCloseDiagnostics">收起</button>
+          </div>
+        </div>
+        <p class="diag-summary" id="diagSummary"></p>
+        <div class="diag-pages" id="diagPages"></div>
+      </section>
+
+      <section class="tab-panel" id="tab-runs">
+        <section class="card">
+          <div class="card-head"><h2>最近练习</h2><div class="inline-actions">
+            <button class="btn btn-sm" id="runsRefresh">刷新</button>
+            <button class="btn btn-primary btn-sm" id="runsExport" disabled>导出复盘</button>
+          </div></div>
+          <p class="hint">最多显示最近 20 份。按卷统计运行异常，答错题目不算故障。点击记录查看分段耗时。</p>
+          <div id="runMetrics" class="run-metrics"></div>
+          <div class="run-tools"><label class="check-row"><input type="checkbox" id="errorsOnly"/>只看异常</label>
+            <button class="btn btn-xs" id="runsLive" hidden>返回本机记录</button></div>
+          <div id="runList" aria-live="polite"></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>离线回放</h2>
+            <button class="btn btn-sm" id="chooseReplay">打开 JSON</button>
+            <input id="replayFile" type="file" accept=".json,application/json" hidden />
+          </div>
+          <p class="hint">可读取操作记录、页面诊断或运行复盘。仅在本机展示，不会重做网页操作或上传文件。</p>
+          <div id="replayOutput" aria-live="polite"></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>页面结构历史</h2><button class="btn btn-ghost btn-xs" id="clearLayouts">清空历史</button></div>
+          <p class="hint">点击顶部「页面诊断」后在当前浏览器保留最近 20 种结构。相同指纹合并，不保存网址或题目。</p>
+          <div id="layoutHistory"></div>
+        </section>
+      </section>
+      <!-- Tab 1: 刷课 -->
+      <section class="tab-panel active" id="tab-course">
+        <section class="course-live">
+          <div class="course-info">
+            <div class="course-eyebrow"><span>当前进度</span><span id="courseCounts"></span></div>
+            <h2 id="courseLeaf">等待选择课程</h2>
+            <div class="course-item"><span id="coursePhase"></span><span id="courseItem"></span></div>
+            <div class="progress-wrap">
+              <div class="progress-bar"><div class="progress-fill" id="videoProgressFill"></div></div>
+              <span class="mono" id="videoProgressText">0s / 0s (0%)</span>
+            </div>
+          </div>
+          <div class="action-row">
+            <button class="btn btn-primary" id="btnCourseStart">开始刷课</button>
+            <button class="btn" id="btnCoursePause">暂停</button>
+            <button class="btn" id="btnCourseResume">继续</button>
+            <button class="btn btn-danger-outline" id="btnCourseStop">停止</button>
+          </div>
+        </section>
+        <div class="card course-options">
+          <div class="card-head"><h2>播放设置</h2><span class="hint">仅处理必学资源</span></div>
+          <div class="form-grid compact">
+            <label class="check-row">
+              <input type="checkbox" id="cMuteVideo" />
+              <span>视频默认静音</span>
+            </label>
+            <label class="check-row" title="使用题库和已配置的解题通道作答。处理失败时暂停等待人工处理。">
+              <input type="checkbox" id="cAutoPopupQuiz" />
+              <span title="包含视频内嵌随堂题。无法确认选中状态时将暂停并提示。">自动处理随堂题</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="cCaptchaAlert" />
+              <span title="Windows 系统提示音。配置本机 OneBot 后同时发送 QQ 私聊。">人机验证提醒</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="cCaptchaResume" />
+              <span title="原页面验证提示持续消失后继续。刷新、跳转或答题中断时请手动确认。">人工验证后自动继续</span>
+            </label>
+            <label class="check-row" title="仅本次使用。按当前课程上次中断的小节恢复，视频位置以平台进度为准。"><input type="checkbox" id="cResumeCheckpoint" /><span>从未完成课时继续</span></label>
+            <label class="check-row" title="记录页面变化及助手指令，不保存题目、答案或截图。"><input type="checkbox" id="cRecordSession" /><span>本次刷课同时记录</span></label>
+          </div>
+
+          <details class="fold"><summary>播放范围与等待策略</summary><div class="form-grid">
+            <label class="field-inline">
+              <span>PPT 停留秒数</span>
+              <input type="number" id="cPptWait" min="1" max="30" step="0.5" />
+            </label>
+            <label class="field-inline">
+              <span>小节上限（0 为全部）</span>
+              <input type="number" id="cMaxUnits" min="0" max="999" />
+            </label>
+            <label class="field-inline">
+              <span>起始小节</span>
+              <input type="text" id="cStartAt" placeholder="留空则从头续跑" />
+            </label>
+            <label class="field-inline"><span>观察策略</span>
+              <select id="cTimingMode">
+                <option value="adaptive">自适应（推荐）</option>
+                <option value="fast">快速</option>
+                <option value="standard">标准</option>
+                <option value="stable">稳定</option>
+              </select>
+            </label>
+          </div></details>
+          <details class="fold"><summary>操作记录与导出 <span id="traceStatus" class="mono" role="status">未记录</span>
+          </summary>
+          <p class="hint">勾选「本次刷课同时记录」即可随任务记录。手动记录需先停止任务。</p>
+          <div class="action-row">
+            <button class="btn btn-primary-outline" id="traceStart">手动记录</button>
+            <button class="btn btn-danger-outline" id="traceStop" disabled>停止记录</button>
+            <button class="btn" id="traceExport" disabled>导出脱敏 JSON</button>
+          </div>
+          <p class="hint">只记录控件、状态和时间。刷新或离开页面即结束，最多 60 分钟或 5000 条。导出后可在「运行复盘」打开。</p>
+          <div class="hint" id="tracePath" style="overflow-wrap:anywhere"></div>
+        </details>
+        </div>
+      </section>
+
+      <!-- Tab 2: 刷题 -->
+      <section class="tab-panel" id="tab-quiz">
+        <div class="card">
+          <div class="card-head">
+            <h2>掌握度与熟练度练习</h2>
+            <span class="hint">仅用于可重复的掌握度、熟练度练习。常驻模式：自动切到掌握度总览页挑未完成知识点，只有手动停止才结束。</span>
+          </div>
+          <div class="form-grid compact">
+            <label class="check-row">
+              <input type="checkbox" id="qResumeProgress" checked />
+              <span>从中断处继续（跳过已答题）</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="qPauseBeforeSubmit" />
+              <span>提交前暂停人工复核</span>
+            </label>
+            <label class="field-inline">
+              <span>目标掌握度(%)</span>
+              <input type="number" id="qMasteryTarget" min="1" max="100" />
+            </label>
+            <label class="field-inline">
+              <span>每节最多练习（次）</span>
+              <input type="number" id="qMaxRetries" min="1" max="10" />
+            </label>
+            <label class="field-inline field-wide">
+              <span>完成任务后跳转地址</span>
+              <input type="text" id="qAfterTaskUrl" placeholder="留空＝留在当前页面继续（一轮做完后才会用）" />
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="qAutoHarvest" />
+              <span>交卷后自动解析入库</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="qAutoPilot" checked />
+              <span>空闲自动接管（需先点「开始」；重启程序后需再点一次）</span>
+            </label>
+          </div>
+          <div class="action-row">
+            <span class="hint" id="autoPilotState">自动巡航：待命</span>
+          </div>
+          <div class="action-row">
+            <button class="btn" id="btnTaskPage" title="先打开你要用的课程页或练习总览页，回到这里点一下即可记住">以当前页面为任务页</button>
+            <span class="hint" id="taskPageInfo">任务页：未记录（会在你打开过的课程页上找未完成项）</span>
+          </div>
+          <div class="action-row">
+            <button class="btn btn-primary" id="btnQuizSingle">开始当前练习</button>
+            <button class="btn btn-primary-outline" id="btnQuizMastery" title="从课程学习页或练习总览启动，逐项检查练习规则">批量练习</button>
+            <button class="btn" id="btnQuizHarvest">仅采集解析页</button>
+            <button class="btn btn-danger-outline" id="btnQuizStop">停止</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>解题状态</h2>
+            <div class="inline-actions">
+              <span class="pill pill-muted" id="solverSummaryPill">本地库优先 → API</span>
+              <button class="btn btn-sm" id="btnSolverTest">测试解题通道</button>
+            </div>
+          </div>
+          <div class="kv-list">
+            <div class="kv"><span>当前知识点</span><strong id="quizNode">-</strong></div>
+            <div class="kv"><span>题目进度</span><strong id="quizProgress">0 / 0（库命中 0 · AI 0）</strong></div>
+            <div class="kv"><span>最近题干</span><strong id="quizLastQ">-</strong></div>
+            <div class="kv"><span>最近作答</span><strong id="quizLastA">-</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: 题库与设置 -->
+      <section class="tab-panel" id="tab-settings">
+        <div class="settings-tools">
+          <div class="setting-links" aria-label="设置分区">
+            <button data-setting="solver" aria-pressed="true">解题通道</button>
+            <button data-setting="browser" aria-pressed="false">浏览器</button>
+            <button data-setting="knowledge" aria-pressed="false">学科资料</button>
+            <button data-setting="bank" aria-pressed="false">本地题库</button>
+          </div>
+          <div class="action-row" id="settingsSave">
+            <button class="btn btn-primary" id="btnSaveConfig">保存全部设置</button>
+            <span class="hint" id="saveHint"></span>
+          </div>
+        </div>
+        <!-- 解题通道与独立代理 -->
+        <div class="card" data-group="solver">
+          <div class="card-head">
+            <h2>解题通道</h2>
+            <span class="hint">解题与浏览器可分别设置网络</span>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>题库未命中时的解题通道</span>
+              <select id="sChannel">
+                <option value="llm_api">OpenAI 兼容 API（如 DeepSeek）</option>
+                <option value="agent">Agent 接入（自选预设）</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>解题超时(秒)</span>
+              <input type="number" id="sTimeout" min="10" max="300" />
+            </label>
+          </div>
+
+          <!-- API 配置 -->
+          <div id="apiConfigBlock" class="sub-block">
+            <div class="form-grid">
+              <label class="field span-2">
+                <span>快捷供应商预设（一键填好 Base URL、推荐模型与网络模式）</span>
+                <select id="sApiPreset">
+                  <option value="deepseek_v4_pro">DeepSeek V4 Pro（官方旗舰 · 理工科首选 · deepseek-v4-pro）</option>
+                  <option value="deepseek_flash">DeepSeek Flash（官方高速 · deepseek-flash）</option>
+                  <option value="glm">智谱 GLM 5.3 Flash（国内直连 · glm-5.3-flash）</option>
+                  <option value="qwen">阿里通义千问 Qwen（国内直连 · qwen-plus）</option>
+                  <option value="kimi">月之暗面 Kimi（国内直连 · moonshot-v1-8k）</option>
+                  <option value="siliconflow">硅基流动 SiliconFlow（国内直连 · DeepSeek-V3）</option>
+                  <option value="openai">OpenAI 官方（需系统代理 · gpt-4o-mini）</option>
+                  <option value="custom">自定义 OpenAI 兼容接口</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>API Base URL</span>
+                <input type="text" id="sApiBaseUrl" placeholder="https://api.deepseek.com/v1" />
+              </label>
+              <label class="field">
+                <span>Model（模型 ID）</span>
+                <input type="text" id="sApiModel" placeholder="deepseek-flash" />
+              </label>
+              <label class="field">
+                <span>思考深度（reasoning_effort）</span>
+                <select id="sApiEffort">
+                  <option value="low">低档 low（推荐给 flash 模型，快且防过度思考）</option>
+                  <option value="medium">中档 medium（复杂理工科计算）</option>
+                  <option value="high">高档 high（难题深度推理）</option>
+                  <option value="">自动（由接口默认决定）</option>
+                  <option value="none">关闭思考（none）</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>API Key</span>
+                <input type="password" id="sApiKey" placeholder="sk-..." autocomplete="off" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Agent 配置 -->
+          <div id="agentConfigBlock" class="sub-block hidden">
+            <div class="form-grid">
+              <label class="field span-2">
+                <span>Agent 接入预设（按本机已安装 CLI 自动配置）</span>
+                <select id="sAgentPreset">
+                  <option value="agy_cli">Antigravity CLI (agy · 推荐最快 · 免 Key)</option>
+                  <option value="codex_cli">Codex CLI（OpenAI Plus · 免 Key）</option>
+                  <option value="dsh_cli">DeepSeek Harness (dsh headless)</option>
+                  <option value="http_webhook">HTTP Webhook Agent</option>
+                  <option value="custom_cli">自定义本地命令</option>
+                </select>
+              </label>
+              <label class="field agent-opt" data-preset="agy_cli">
+                <span>agy 可执行路径</span>
+                <input type="text" id="sAgyCmd" />
+              </label>
+              <label class="field agent-opt" data-preset="agy_cli">
+                <span>agy 模型（可直接下拉选择或手填）</span>
+                <input type="text" id="sAgyModel" list="agyModelList" placeholder="gemini-4-hydrogen-low" />
+                <datalist id="agyModelList">
+                  <option value="gemini-4-hydrogen-low">最快最省（推荐刷题）</option>
+                  <option value="gemini-4-carbon-low">均衡轻量</option>
+                  <option value="gemini-4-neon-low">高准确轻量</option>
+                  <option value="claude-sonnet-5-5-low">Claude Sonnet 5.5 (Low)</option>
+                </datalist>
+              </label>
+              <label class="field agent-opt hidden" data-preset="codex_cli">
+                <span>Codex 可执行路径</span>
+                <input type="text" id="sCodexCmd" />
+              </label>
+              <label class="field agent-opt hidden" data-preset="codex_cli">
+                <span>Codex 模型（留空走默认 gpt-6.2-sol）</span>
+                <input type="text" id="sCodexModel" placeholder="留空使用默认" />
+              </label>
+              <label class="field span-2 agent-opt hidden" data-preset="dsh_cli">
+                <span>dsh 命令/路径（需先在 DeepSeek Harness 里配好模型 API Key）</span>
+                <input type="text" id="sDshCmd" />
+              </label>
+              <label class="field agent-opt hidden" data-preset="http_webhook">
+                <span>Webhook URL</span>
+                <input type="text" id="sWebhookUrl" placeholder="http://127.0.0.1:8080/solve" />
+              </label>
+              <label class="field agent-opt hidden" data-preset="http_webhook">
+                <span>Bearer Token(可选)</span>
+                <input type="password" id="sWebhookToken" autocomplete="off" />
+              </label>
+              <label class="field span-2 agent-opt hidden" data-preset="custom_cli">
+                <span>自定义命令模板（stdin 传题目 JSON，stdout 返回 {"answers":[...]}）</span>
+                <input type="text" id="sCustomCmd" placeholder='例如: my-agent --json' />
+              </label>
+            </div>
+          </div>
+
+          <!-- 解题独立代理 -->
+          <div class="form-grid" style="margin-top: 10px;">
+            <label class="field">
+              <span>解题进程网络模式</span>
+              <select id="sNetMode">
+                <option value="system">继承系统代理（适合 agy / Codex / 海外 API）</option>
+                <option value="direct">强制直连（适合 DeepSeek / 智谱 GLM 等国内 API）</option>
+                <option value="custom">手动指定代理地址</option>
+              </select>
+            </label>
+            <label class="field" id="sProxyUrlWrap">
+              <span>自定义代理 URL</span>
+              <input type="text" id="sProxyUrl" placeholder="http://127.0.0.1:12000" />
+            </label>
+          </div>
+
+          <details class="fold"><summary>视觉辅助 · 图片与公式题</summary>
+          <div class="sub-block">
+            <div class="card-head">
+              <h2>视觉通道</h2>
+              <button class="btn btn-sm" id="btnVisionTest">测试视觉通道</button>
+            </div>
+            <p class="hint">仅遇到图片/公式题时启用；普通文字题与随堂弹题走上方「解题通道配置」，请先在上方填好主 API Key。失败时自动降级回原题文本解题。</p>
+            <div class="form-grid">
+              <label class="check-row">
+                <input type="checkbox" id="sVisionEnabled" />
+                启用视觉辅助
+              </label>
+              <label class="field">
+                <span>协作模式</span>
+                <select id="sVisionMode">
+                  <option value="auto">自动选择转写或看图作答</option>
+                  <option value="latex_only">仅转写公式，由主通道作答</option>
+                  <option value="direct_solve">直接看图作答</option>
+                </select>
+              </label>
+              <label class="field span-2">
+                <span>快捷预设</span>
+                <select id="sVisionPreset">
+                  <option value="glm_5_3_flash">智谱 GLM 5.3 Flash</option>
+                  <option value="glm_4_6v_flash">智谱 GLM 4.6V Flash</option>
+                  <option value="qwen_vl">阿里通义千问 Qwen VL</option>
+                  <option value="custom">自定义 OpenAI 兼容接口</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>API Base URL</span>
+                <input type="text" id="sVisionBaseUrl" />
+              </label>
+              <label class="field">
+                <span>模型 ID</span>
+                <input type="text" id="sVisionModel" />
+              </label>
+              <label class="field">
+                <span>思考深度</span>
+                <select id="sVisionEffort">
+                  <option value="low">低</option>
+                  <option value="medium">中</option>
+                  <option value="high">高</option>
+                  <option value="">自动</option>
+                  <option value="none">关闭</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>API Key</span>
+                <input type="password" id="sVisionKey" autocomplete="off" placeholder="单独填写视觉密钥，不加 Bearer" />
+              </label>
+              <label class="field">
+                <span>视觉通道网络模式</span>
+                <select id="sVisionNetMode">
+                  <option value="direct">直连</option>
+                  <option value="system">继承系统代理</option>
+                  <option value="custom">手动指定代理</option>
+                </select>
+              </label>
+              <label class="field hidden" id="sVisionProxyWrap">
+                <span>视觉通道代理 URL</span>
+                <input type="text" id="sVisionProxy" placeholder="http://127.0.0.1:12000" />
+              </label>
+            </div>
+          </div>
+
+          </details>
+          <!-- 内置速查小说明书 -->
+          <details class="guide-box">
+            <summary>📘 解题通道与模型填写小说明书（点此展开）</summary>
+            <div class="guide-content">
+              <p><strong>一、优先推荐：</strong>刷题速度最快且最省钱 → 选 <code>OpenAI 兼容 API</code>（DeepSeek 或 智谱 GLM，1~3 秒/题）；不想另买 API Key → 选 <code>Agent 接入 → Antigravity CLI (agy)</code>（实测 ~13 秒/题，用你现有的 Antigravity Pro 额度）。</p>
+              <p><strong>二、常用 API 模型怎么填（选上方预设会自动带出，只需贴 API Key）：</strong></p>
+              <ul>
+                <li><strong>DeepSeek</strong>：Base URL <code>https://api.deepseek.com/v1</code> ｜ 模型 <code>deepseek-chat</code>（常规题最快）或 <code>deepseek-reasoner</code>（复杂计算）｜ 网络选<strong>强制直连</strong>。</li>
+                <li><strong>智谱 GLM</strong>：Base URL <code>https://open.bigmodel.cn/api/paas/v4</code> ｜ 模型 <code>glm-4.5-flash</code>（免费/极便宜）或 <code>glm-4-plus</code> ｜ 网络选<strong>强制直连</strong>。</li>
+                <li><strong>通义千问</strong>：Base URL <code>https://dashscope.aliyuncs.com/compatible-mode/v1</code> ｜ 模型 <code>qwen-plus</code> 或 <code>qwen-turbo</code> ｜ 网络选<strong>强制直连</strong>。</li>
+                <li><strong>Kimi</strong>：Base URL <code>https://api.moonshot.cn/v1</code> ｜ 模型 <code>moonshot-v1-8k</code> ｜ 网络选<strong>强制直连</strong>。</li>
+                <li><strong>OpenAI</strong>：Base URL <code>https://api.openai.com/v1</code> ｜ 模型 <code>gpt-4o-mini</code> ｜ 网络选<strong>继承系统代理</strong>。</li>
+              </ul>
+              <p><strong>三、本机 Agent 怎么选：</strong></p>
+              <ul>
+                <li><strong>Antigravity CLI (agy)</strong>：已安装且实测通过，模型推荐填 <code>gemini-4-hydrogen-low</code>（快、省额度），网络选<strong>继承系统代理</strong>。</li>
+                <li><strong>Codex CLI</strong>：已安装且实测通过，模型留空走默认 <code>gpt-6.2-sol</code>（已自动设为 low 推理省额度），网络选<strong>继承系统代理</strong>，单题约 25~30 秒。</li>
+                <li><strong>DeepSeek Harness (dsh)</strong>：本机已装 <code>dsh.cmd</code>，支持 <code>headless</code> 无头调用，需先在 DeepSeek Harness 客户端的 Models 页面填好 API Key。</li>
+                <li><strong>ZCode 说明</strong>：ZCode 目前为桌面图形客户端，暂未提供独立无头命令行接口；如需调用 GLM / DeepSeek 等模型，直接用上方 <strong>API 预设</strong>速度更快更稳。</li>
+              </ul>
+              <p><strong>四、配完必测：</strong>保存后切到「刷题」页点一次<strong>「测试解题通道」</strong>，日志显示返回 <code>["A"] (H2O)</code> 即可在符合条件的练习中使用。详细图文见项目内 <code>docs/SOLVER_GUIDE.md</code>。</p>
+            </div>
+          </details>
+        </div>
+
+        <!-- Edge 浏览器与国内直连 -->
+        <div class="card" data-group="browser" hidden>
+          <div class="card-head">
+            <h2>Edge 浏览器与国内直连</h2>
+            <span class="hint">系统 TUN 仍可能影响实际路由</span>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>登录态目录模式</span>
+              <select id="bProfileMode">
+                <option value="reuse_legacy">复用已有登录态（原 zhs/edge-profile）</option>
+                <option value="local">使用本项目独立目录（data/edge-profile）</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>默认打开网址</span>
+              <input type="text" id="bStartUrl" />
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="bDirectNoProxy" />
+              <span>强制国内直连（剥离代理 + --no-proxy-server）</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="bDohEnabled" />
+              <span>强制启用内置纯 IP DoH 转发（223.5.5.5，遇 VPN TUN Fake-IP 会自动开启）</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="card" data-group="knowledge" hidden>
+          <div class="card-head">
+            <h2>学科数据库与知识增强</h2>
+            <span class="mono" id="knowledgeStatsText" aria-live="polite"></span>
+          </div>
+          <div class="form-grid compact">
+            <label class="check-row"><input type="checkbox" id="knowledgeEnabled" />启用学科知识增强</label>
+            <label class="check-row"><input type="checkbox" id="knowledgeSimilar" />同库相似真题召回</label>
+            <label class="check-row"><input type="checkbox" id="knowledgeWrong" />历史错选排除</label>
+            <label class="check-row"><input type="checkbox" id="knowledgeDocs" />本地学科资料检索</label>
+            <label class="field">
+              <span>当前学科预设</span>
+              <select id="knowledgeSubject">
+                <option value="auto">自动识别</option>
+                <option value="general">通用</option>
+                <option value="stem">理工数理与材料化学</option>
+                <option value="cs">计算机与信息</option>
+                <option value="medical">医药生命</option>
+                <option value="politics_law">思政法史与国安</option>
+                <option value="humanities_econ">人文社科经管</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>学科补充提示（选填）</span>
+              <input type="text" id="knowledgePrompt" maxlength="400" />
+            </label>
+          </div>
+          <div class="sub-block">
+            <div class="form-grid compact">
+              <label class="field">
+                <span>资料文件（最多 50 MB）</span>
+                <input type="file" id="knowledgeFile" accept=".pdf,.docx,.epub,.md,.markdown,.txt,.json,.csv" />
+              </label>
+              <label class="field">
+                <span>资料学科</span>
+                <select id="knowledgeImportSubject"></select>
+              </label>
+            </div>
+            <div class="knowledge-actions">
+              <button class="btn btn-sm" id="btnKnowledgeImport">选择文件导入</button>
+              <input type="text" id="knowledgePath" aria-label="本机资料绝对路径" placeholder="本机绝对路径，例如 D:\教材\材料科学.pdf" />
+              <button class="btn btn-sm" id="btnKnowledgePath">导入本机路径</button>
+            </div>
+            <p class="hint">扫描版 PDF 需先做 OCR 转成文字版。文件切片与检索在本机完成。</p>
+            <p class="knowledge-feedback hint" id="knowledgeImportStatus" role="status"></p>
+          </div>
+          <div class="sub-block">
+            <div class="knowledge-actions">
+              <input type="text" id="knowledgeSearch" aria-label="检索题干或关键词" placeholder="输入题干或关键词" />
+              <button class="btn btn-sm" id="btnKnowledgeSearch">测试检索</button>
+            </div>
+            <p class="knowledge-feedback hint" id="knowledgeSearchStatus" role="status"></p>
+            <div class="bank-list knowledge-results" id="knowledgeResults" hidden></div>
+          </div>
+          <div class="sub-block">
+            <div class="card-head"><h2>已导入教材与资料</h2></div>
+            <div class="knowledge-actions">
+              <select id="knowledgeFilter" aria-label="按学科筛选资料"></select>
+              <button class="btn btn-sm" id="btnKnowledgeRefresh">刷新</button>
+              <button class="btn btn-sm" id="btnKnowledgeClear" disabled>清空所选学科</button>
+            </div>
+            <p class="knowledge-feedback hint" id="knowledgeListStatus" role="status"></p>
+            <div class="bank-list" id="knowledgeList"><div class="empty-tip">暂无已导入资料。</div></div>
+            <div class="knowledge-actions knowledge-pagination" id="knowledgePagination" hidden>
+              <button class="btn btn-xs" id="btnKnowledgePrev">上一页</button>
+              <span class="hint" id="knowledgePageInfo"></span>
+              <button class="btn btn-xs" id="btnKnowledgeNext">下一页</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 本地 SQLite 题库 -->
+        <div class="card" data-group="bank" hidden>
+          <div class="card-head">
+            <h2>本地 SQLite 题库</h2>
+            <span class="mono" id="bankStatsText">总计 0 · 官方确认 0</span>
+          </div>
+          <div class="bank-toolbar">
+            <input type="text" id="bankSearch" placeholder="搜索题干、知识点或解析..." />
+            <label class="check-row">
+              <input type="checkbox" id="bankVerifiedOnly" />
+              <span>仅看官方确认</span>
+            </label>
+            <button class="btn btn-sm" id="btnBankRefresh">刷新</button>
+            <button class="btn btn-sm" id="btnBankExport" title="导出本地题库为 JSON 备份">导出 JSON</button>
+          </div>
+          <div class="bank-list" id="bankList">
+            <div class="empty-tip">暂无题目。刷题交卷后会自动从「查看作答记录与解析」入库。</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部实时日志 -->
+    <footer class="log-panel compact">
+      <div class="log-head">
+        <button id="logSize" aria-expanded="false">实时日志 <span>展开 ↑</span></button>
+        <div class="action-row" style="gap: 6px;">
+          <button class="btn btn-ghost btn-xs" id="btnExportLogs" title="导出脱敏诊断日志（含业务日志与服务报错，不含 API Key）">导出日志</button>
+          <button class="btn btn-ghost btn-xs" id="btnClearLogs">清屏</button>
+        </div>
+      </div>
+      <div class="log-body" id="logBody"></div>
+    </footer>
+    </div>
+  </div>
+
+  <script src="/static/recap.js?v=1.08"></script>
+  <script src="/static/app.js?v=1.081"></script>
+</body>
+</html>
