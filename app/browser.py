@@ -121,6 +121,7 @@ class BrowserManager:
         self._active_page = None
         self._entry_page = None
         self._saved_at = 0.0
+        self._discard_state = False
         self._pages_check_at = 0.0
         self._direct_proxy: DirectForwardProxy | None = None
 
@@ -426,14 +427,50 @@ class BrowserManager:
     def close(self) -> dict:
         return self.run_in_thread(self._release)
 
+    def discard_and_close(self) -> dict:
+        """关闭浏览器且不把当前 Cookie/localStorage 回写到 browser_state.json。"""
+        self._discard_state = True
+        try:
+            return self.run_in_thread(self._release)
+        finally:
+            self._discard_state = False
+
+    def clear_site_storage(self) -> int:
+        """在关闭前尽力清空智慧树页面的 localStorage/sessionStorage。"""
+        return self.run_in_thread(self._clear_site_storage)
+
+    def _clear_site_storage(self) -> int:
+        context = self._context
+        if context is None:
+            return 0
+        cleared = 0
+        for page in context.pages:
+            try:
+                if page.is_closed() or "zhihuishu.com" not in page.url:
+                    continue
+                page.evaluate(
+                    "() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} }"
+                )
+                cleared += 1
+            except Exception:
+                continue
+        return cleared
+
     def _release(self) -> dict:
+        discard = self._discard_state
         context, self._context = self._context, None
         playwright, self._playwright = self._playwright, None
         direct_proxy, self._direct_proxy = self._direct_proxy, None
         try:
             if context is not None:
                 self._context = context
-                self._save_state(force=True)
+                if discard:
+                    try:
+                        context.clear_cookies()
+                    except Error:
+                        pass
+                else:
+                    self._save_state(force=True)
                 self._context = None
                 context.close()
         except Error as exc:

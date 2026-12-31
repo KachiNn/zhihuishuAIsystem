@@ -6,6 +6,7 @@ import binascii
 import os
 import platform
 import re
+import shutil
 import sys
 import threading
 import time
@@ -21,7 +22,9 @@ from fastapi.staticfiles import StaticFiles
 
 from app import STAGE, __version__, knowledge
 from app.autopilot import AutoPilot, status_payload as autopilot_status
-from app.config import ConfigManager, PROJECT_ROOT, DATA_DIR
+from app.config import (
+    ConfigManager, PROJECT_ROOT, DATA_DIR, is_isolated_profile_dir,
+)
 from app.interaction_trace import InteractionTrace
 from app.db import Database
 from app.events import EventBus, redact_log_text
@@ -262,6 +265,155 @@ def create_app(
         )
         bus.log("INFO", "system", "配置已保存")
         return updated
+
+    # --------------------------- 移交清理 / 重置 ---------------------------
+    @app.post("/api/system/clear-auth")
+    async def system_clear_auth(payload: Dict[str, Any] | None = None) -> Dict[str, Any]:
+        """停止任务并清除本机登录态：Cookie、localStorage、browser_state.json、独立配置目录。"""
+        payload = payload or {}
+        wipe_profile = bool(payload.get("wipe_profile", True))
+
+        state.mark_manual_stop()
+        state.request_stop(manual=True)
+
+        result: Dict[str, Any] = {
+            "ok": True,
+            "browser_closed": False,
+            "cookie_file_removed": False,
+            "profile_removed": False,
+            "profile_dir": None,
+            "warnings": [],
+        }
+
+        browser_manager = state.browser_manager
+        if browser_manager is not None:
+            try:
+                if state.snapshot()["browser"].get("open"):
+                    try:
+                        await asyncio.to_thread(browser_manager.clear_site_storage)
+                    except Exception:
+                        pass
+                close_status = await asyncio.to_thread(browser_manager.discard_and_close)
+                state.update_browser(close_status)
+                result["browser_closed"] = True
+            except Exception as exc:
+                result["warnings"].append(f"关闭浏览器时出错：{exc}")
+
+        cookie_file = DATA_DIR / "browser_state.json"
+        try:
+            if cookie_file.exists():
+                cookie_file.unlink()
+                result["cookie_file_removed"] = True
+        except OSError as exc:
+            result["warnings"].append(f"登录状态文件删除失败：{exc}")
+
+        if wipe_profile:
+            profile_dir: Path | None = None
+            try:
+                candidate = cfg_mgr.resolve_profile_dir(cfg_mgr.get())
+                if is_isolated_profile_dir(candidate):
+                    profile_dir = candidate
+            except Exception:
+                profile_dir = None
+
+            if profile_dir is None:
+                result["warnings"].append(
+                    "当前浏览器目录不是本项目独立配置目录，为避免误删本机 Edge 个人数据，"
+                    "未删除整个目录；站点 Cookie 与保存的登录文件已清除。"
+                )
+            else:
+                result["profile_dir"] = str(profile_dir)
+                last_error = ""
+                for _ in range(6):
+                    try:
+                        if profile_dir.exists():
+                            shutil.rmtree(profile_dir)
+                        profile_dir.mkdir(parents=True, exist_ok=True)
+                        result["profile_removed"] = True
+                        break
+                    except OSError as exc:
+                        last_error = str(exc)
+                        await asyncio.sleep(1)
+                if not result["profile_removed"]:
+                    result["warnings"].append(
+                        f"浏览器配置目录暂时被占用，未能完全删除（{last_error}）。"
+                        f"Cookie 已清除；可关闭所有 Edge 窗口后手动删除：{profile_dir}"
+                    )
+
+        bus.log("INFO", "system", "已清除本机登录 Cookie 与保存的登录状态")
+        return result
+
+    @app.post("/api/system/reset-settings")
+    async def system_reset_settings() -> Dict[str, Any]:
+        """把 config.json 还原为出厂默认；旧文件自动备份。"""
+        updated, backup = cfg_mgr.reset_to_defaults()
+        try:
+            state.update_browser(
+                {
+                    "profile_dir": str(cfg_mgr.resolve_profile_dir(updated)),
+                    "direct_no_proxy": bool(updated.get("browser", {}).get("direct_no_proxy", True)),
+                    "doh_enabled": bool(updated.get("browser", {}).get("doh_enabled", False)),
+                }
+            )
+        except Exception:
+            pass
+        bus.log("INFO", "system", "设置已恢复为默认值（旧配置已备份）")
+        return {
+            "ok": True,
+            "config": updated,
+            "backup": str(backup) if backup else None,
+            "restart_recommended": True,
+        }
+
+    @app.post("/api/system/clear-records")
+    async def system_clear_records(payload: Dict[str, Any] | None = None) -> Dict[str, Any]:
+        """清空学习记录、题库、进度、日志数据库与保存的课程入口。"""
+        payload = payload or {}
+        if not payload.get("confirm"):
+            raise HTTPException(status_code=400, detail="缺少二次确认参数 confirm=true")
+
+        engine_state = state.snapshot().get("engine_state", "IDLE")
+        if engine_state not in ("IDLE", "ERROR"):
+            raise HTTPException(
+                status_code=409,
+                detail="任务尚未完全停止，请先点「停止」并等待状态回到空闲后再清空记录。",
+            )
+
+        counts = await asyncio.to_thread(database.clear_all_personal_data)
+
+        removed_files: list[str] = []
+        for name in ("autopilot.json",):
+            target = DATA_DIR / name
+            try:
+                if target.exists():
+                    target.unlink()
+                    removed_files.append(name)
+            except OSError:
+                pass
+
+        trace_files = 0
+        traces_dir = DATA_DIR / "traces"
+        if traces_dir.exists():
+            for item in traces_dir.iterdir():
+                try:
+                    if item.is_file():
+                        item.unlink()
+                        trace_files += 1
+                except OSError:
+                    pass
+
+        try:
+            state.update_autopilot({"entry_url": ""})
+        except Exception:
+            pass
+
+        bus.log("INFO", "system", "已清空本机学习记录、题库与保存的课程入口")
+        return {
+            "ok": True,
+            "counts": counts,
+            "removed_files": removed_files,
+            "trace_files": trace_files,
+        }
 
     # ------------------------------- Browser -------------------------------
     @app.post("/api/browser/open")

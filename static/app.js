@@ -930,6 +930,80 @@
     });
     $("btnCloseBrowser").addEventListener("click", () => runAction(() => api("/api/browser/close", { method: "POST" })));
 
+    // 移交清理 / 恢复默认设置
+    const privacyStatus = (msg, isError = false) => {
+      const el = $("privacyStatus");
+      if (!el) return;
+      el.textContent = msg || "";
+      el.style.color = isError ? "#e39b9b" : "";
+    };
+
+    $("btnClearAuth").addEventListener("click", async () => {
+      const wipe = $("privacyWipeProfile").checked;
+      if (!window.confirm(
+        "将停止当前任务、关闭内置 Edge，并清除本机智慧树登录状态"
+        + (wipe ? "和独立浏览器配置目录" : "")
+        + "。\n\n清除后下一位使用者需要重新登录，确定继续？",
+      )) return;
+      const btn = $("btnClearAuth");
+      btn.disabled = true;
+      privacyStatus("正在关闭浏览器并清除登录数据…");
+      try {
+        const res = await api("/api/system/clear-auth", {
+          method: "POST",
+          body: JSON.stringify({ wipe_profile: wipe }),
+        });
+        const warn = (res.warnings || []).join("；");
+        privacyStatus("登录状态已清除。" + (warn ? ` 注意：${warn}` : ""), Boolean(warn));
+        localLog("SUCCESS", "已清除本机登录 Cookie 与登录状态");
+        try { renderStatus(await api("/api/status")); } catch { /* 状态刷新失败不影响清理结果 */ }
+      } catch (err) {
+        privacyStatus(`清除失败：${err.message || err}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("btnClearRecords").addEventListener("click", async () => {
+      if (!window.confirm("将永久删除本机答题记录、掌握度进度、错题、题库、导入资料、日志和保存的课程入口，且无法恢复。确定？")) return;
+      if (!window.confirm("再次确认：真的要清空全部学习记录吗？此操作不可撤销。")) return;
+      const btn = $("btnClearRecords");
+      btn.disabled = true;
+      privacyStatus("正在清空学习记录…");
+      try {
+        const res = await api("/api/system/clear-records", {
+          method: "POST",
+          body: JSON.stringify({ confirm: true }),
+        });
+        const total = Object.values(res.counts || {}).reduce((sum, n) => sum + Number(n || 0), 0);
+        privacyStatus(`学习记录已清空（约 ${total} 条）。建议重启服务后再交给下一位使用者。`);
+        localLog("SUCCESS", "已清空本机学习记录、题库与课程入口");
+        try { loadBank().catch(() => {}); } catch { /* 题库页未初始化时忽略 */ }
+      } catch (err) {
+        privacyStatus(`清空失败：${err.message || err}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("btnResetSettings").addEventListener("click", async () => {
+      if (!window.confirm("确定把全部设置恢复为默认值？\n\nAPI Key、网络代理、课程与刷题偏好都会清空；旧配置会在 data 目录自动备份。")) return;
+      const btn = $("btnResetSettings");
+      btn.disabled = true;
+      privacyStatus("正在恢复默认设置…");
+      try {
+        const res = await api("/api/system/reset-settings", { method: "POST" });
+        if (res.config) fillConfigForm(res.config);
+        privacyStatus(`设置已恢复默认${res.backup ? `；旧配置备份：${res.backup}` : ""}。建议重启服务。`);
+        localLog("SUCCESS", "设置已恢复默认值");
+        window.alert("设置已恢复默认。\n建议关闭服务后重新运行「启动.bat」，让所有模块使用新配置。");
+      } catch (err) {
+        privacyStatus(`恢复失败：${err.message || err}`, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     // Human banner
     $("btnHumanResume").addEventListener("click", () => runAction(() => api("/api/course/resume", { method: "POST" })));
     $("btnHumanStop").addEventListener("click", () => runAction(() => api("/api/course/stop", { method: "POST" })));

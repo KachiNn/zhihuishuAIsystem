@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>智能网课系统</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235e6ad2'/%3E%3Cstop offset='1' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 10.5' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/style.css?v=1.08" />
-  <link rel="stylesheet" href="/static/workspace.css?v=1.081" />
+  <link rel="stylesheet" href="/static/style.css?v=1.1" />
+  <link rel="stylesheet" href="/static/workspace.css?v=1.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -16,7 +16,7 @@
         <svg class="brand-icon" viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5e6ad2"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="28" height="28" rx="7" fill="url(#brandGrad)"/><path d="M8 14.6l3.4 3.4L20 9.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <div class="brand-copy">
           <h1>智能网课系统</h1>
-          <span class="brand-meta" id="appVersionTag">v1.08</span>
+          <span class="brand-meta" id="appVersionTag">v1.1</span>
         </div>
         <span class="brand-dot" id="wsDot" title="实时连接状态"></span>
       </div>
@@ -274,6 +274,7 @@
             <button data-setting="browser" aria-pressed="false">浏览器</button>
             <button data-setting="knowledge" aria-pressed="false">学科资料</button>
             <button data-setting="bank" aria-pressed="false">本地题库</button>
+            <button data-setting="privacy" aria-pressed="false">移交清理</button>
           </div>
           <div class="action-row" id="settingsSave">
             <button class="btn btn-primary" id="btnSaveConfig">保存全部设置</button>
@@ -622,6 +623,45 @@
             <div class="empty-tip">暂无题目。刷题交卷后会自动从「查看作答记录与解析」入库。</div>
           </div>
         </div>
+
+        <!-- 移交前清理与重置 -->
+        <div class="card danger-zone" data-group="privacy" hidden>
+          <div class="card-head">
+            <h2>移交清理与恢复默认</h2>
+            <span class="hint">供下一位使用者干净开始，操作不可恢复</span>
+          </div>
+          <p class="hint">执行前会再次确认，并自动停止正在运行的刷课 / 刷题任务。建议按「清除登录 Cookie → 清空学习记录 → 恢复默认设置」的顺序操作，完成后重启服务。</p>
+
+          <div class="danger-row">
+            <div class="danger-text">
+              <strong>清除登录状态（Cookie）</strong>
+              <p class="hint">关闭内置 Edge，清除智慧树 Cookie、站点本地存储和 <code>data/browser_state.json</code>。勾选下方选项后同时删除独立浏览器配置目录（缓存、站点数据）。不会删除题库与软件设置。</p>
+              <label class="check-row">
+                <input type="checkbox" id="privacyWipeProfile" checked />
+                <span>同时删除独立浏览器配置目录（推荐移交时勾选；不会触碰你本机其他 Edge 资料）</span>
+              </label>
+            </div>
+            <button class="btn btn-danger" id="btnClearAuth">清除 Cookie 并退出登录</button>
+          </div>
+
+          <div class="danger-row">
+            <div class="danger-text">
+              <strong>清空学习记录与题库</strong>
+              <p class="hint">删除答题记录、掌握度进度、错题、本地题库、导入的学科资料、运行日志，以及保存的课程入口（<code>data/autopilot.json</code>）。不影响登录 Cookie 与当前软件设置。</p>
+            </div>
+            <button class="btn btn-danger" id="btnClearRecords">清空学习记录</button>
+          </div>
+
+          <div class="danger-row">
+            <div class="danger-text">
+              <strong>恢复默认设置</strong>
+              <p class="hint">把 <code>data/config.json</code> 还原为出厂默认：API Key、网络代理、课程与刷题偏好都会清空。旧配置会自动备份为 <code>data/config.backup-时间.json</code>，需要找回时可恢复。</p>
+            </div>
+            <button class="btn btn-danger" id="btnResetSettings">恢复默认设置</button>
+          </div>
+
+          <p class="knowledge-feedback hint" id="privacyStatus" role="status"></p>
+        </div>
       </section>
     </main>
 
@@ -639,7 +679,7 @@
     </div>
   </div>
 
-  <script src="/static/recap.js?v=1.08"></script>
-  <script src="/static/app.js?v=1.081"></script>
+  <script src="/static/recap.js?v=1.1"></script>
+  <script src="/static/app.js?v=1.1"></script>
 </body>
 </html>

@@ -3,7 +3,9 @@ from __future__ import annotations
 import copy
 import json
 import os
+import shutil
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict
 
@@ -84,6 +86,18 @@ class ConfigManager:
         self._write_json(merged)
         return self.get()
 
+    def reset_to_defaults(self) -> tuple[Dict[str, Any], Path | None]:
+        """把运行配置还原为 config.default.json；旧配置先备份，返回新配置与备份路径。"""
+        backup: Path | None = None
+        if self.runtime_path.exists():
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            backup = self.runtime_path.with_name(f"config.backup-{stamp}.json")
+            shutil.copy2(self.runtime_path, backup)
+        defaults = copy.deepcopy(self._defaults)
+        self._config = defaults
+        self._write_json(defaults)
+        return self.get(), backup
+
     def resolve_profile_dir(self, cfg: Dict[str, Any] | None = None) -> Path:
         data = cfg or self._config
         bcfg = data.get("browser", {})
@@ -98,6 +112,19 @@ class ConfigManager:
             local_path = PROJECT_ROOT / local_path
         local_path.mkdir(parents=True, exist_ok=True)
         return local_path
+
+
+def is_isolated_profile_dir(path: Path | str | None) -> bool:
+    """只允许清理位于本项目 data 目录下的独立浏览器配置，防止误删用户真实 Edge 资料。"""
+    if path is None:
+        return False
+    try:
+        resolved = Path(path).resolve()
+        resolved.relative_to(DATA_DIR.resolve())
+    except (OSError, ValueError):
+        return False
+    name = resolved.name.lower()
+    return "edge-profile" in name or name in {"profile", "browser-profile", "edge-data"}
 
 
 def ensure_writable_temp_env(

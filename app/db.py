@@ -498,6 +498,41 @@ class Database:
         with self._lock, self._connect() as conn:
             return conn.execute("DELETE FROM question_wrong_attempts WHERE fingerprint = ?", (fp,)).rowcount
 
+    def clear_all_personal_data(self) -> Dict[str, int]:
+        """移交前清空全部本机学习数据（题库、作答、进度、日志、资料切片）。
+
+        先删子表再删父表，避免外键级联差异；FTS 虚表单独清空。
+        """
+        tables = [
+            "run_details",
+            "run_logs",
+            "question_wrong_attempts",
+            "knowledge_chunks_fts",
+            "knowledge_chunks",
+            "knowledge_docs",
+            "quiz_attempts",
+            "course_progress",
+            "course_checkpoint",
+            "questions_fts",
+            "questions",
+        ]
+        counts: Dict[str, int] = {}
+        with self._lock, self._connect() as conn:
+            for table in tables:
+                try:
+                    counts[table] = conn.execute(f"DELETE FROM {table}").rowcount
+                except sqlite3.OperationalError:
+                    counts[table] = 0
+            try:
+                conn.execute(
+                    "DELETE FROM sqlite_sequence WHERE name IN "
+                    "('questions','quiz_attempts','run_logs','knowledge_docs',"
+                    "'knowledge_chunks','question_wrong_attempts','course_progress')"
+                )
+            except sqlite3.OperationalError:
+                pass
+        return counts
+
     def _remove_document_index(self, conn: sqlite3.Connection, doc_id: int) -> None:
         if self.fts5_available:
             with self._optional_fts_write(conn):
