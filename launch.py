@@ -74,7 +74,7 @@ def main() -> int:
     port = int(server_cfg.get("port", 18765))
     url = f"http://{host}:{port}"
 
-    print(f"[智能网课系统] 服务地址：{url}")
+    print(f"[智慧树AI助手] 服务地址：{url}")
 
     health = get_server_health(url)
     if health is not None:
@@ -121,7 +121,7 @@ def main() -> int:
 
         try:
             with server_log_path.open("ab") as log_file:
-                banner = f"\n==== [{time.strftime('%Y-%m-%d %H:%M:%S')}] 启动智能网课系统后端服务 ({url}) ====\n"
+                banner = f"\n==== [{time.strftime('%Y-%m-%d %H:%M:%S')}] 启动智慧树AI助手后端服务 ({url}) ====\n"
                 log_file.write(banner.encode("utf-8"))
                 log_file.flush()
                 proc = subprocess.Popen(
